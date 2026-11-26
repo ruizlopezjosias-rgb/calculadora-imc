@@ -1,0 +1,58 @@
+:root{--ink:#14283b;--mut:#5d6f80;--paper:#f2f5f8;--line:#dbe3ea;--acc:#0e7c86;--bajo:#3b82c4;--normal:#2e9e6b;--sobre:#e0a100;--obes:#cf4a3f}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 'Schibsted Grotesk',system-ui,sans-serif;color:var(--ink);background:var(--paper)}
+h1,h2{margin:0 0 .6rem;line-height:1.2}
+h2{font-size:1.15rem}
+.bajo{background:var(--bajo)}.normal{background:var(--normal)}.sobre{background:var(--sobre)}.obes{background:var(--obes)}
+
+.top{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.8rem 1.25rem;background:var(--ink);color:#fff}
+.brand{font-weight:800;font-size:1.2rem;letter-spacing:-.01em}.brand span{font-weight:400;opacity:.75}
+.who{display:flex;align-items:center;gap:.6rem;font-size:.95rem}
+.chip{padding:.15rem .6rem;border-radius:99px;background:rgba(255,255,255,.16);font-size:.8rem}
+
+.wrap{max-width:1080px;margin:0 auto;padding:1.25rem;display:grid;gap:1.25rem;grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:start}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:1.25rem}
+.wide{grid-column:1/-1}
+
+label{display:block;font-size:.9rem;color:var(--mut);margin:.8rem 0 .25rem}
+input{width:100%;min-height:44px;padding:.5rem .75rem;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:3px solid #7cc4cb;outline-offset:1px}
+button{min-height:44px;padding:.5rem 1.1rem;font:inherit;font-weight:600;border:0;border-radius:8px;background:var(--acc);color:#fff;cursor:pointer}
+.full{width:100%;margin-top:1rem}
+.ghost{background:transparent;border:1px solid rgba(255,255,255,.4);min-height:36px;padding:.2rem .8rem}
+.mini{min-height:32px;padding:.1rem .6rem;background:#fff;color:var(--obes);border:1px solid var(--line);font-size:.85rem}
+.err{color:var(--obes);min-height:1.3em;margin:.6rem 0 0;font-size:.9rem}
+
+.res{margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--line)}
+.num{font-size:3.2rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;margin-left:.6rem;padding:.2rem .7rem;border-radius:99px;color:#fff;font-size:.9rem;font-weight:600;vertical-align:middle}
+.scale{position:relative;display:flex;height:10px;margin:2.2rem 0 .6rem}
+.scale i{display:block;height:100%}
+.scale .bajo{width:14%;border-radius:5px 0 0 5px}.scale .normal{width:26%}.scale .sobre{width:20%}.scale .obes{width:40%;border-radius:0 5px 5px 0}
+.pin{position:absolute;top:-9px;left:0;width:4px;height:28px;margin-left:-2px;background:var(--ink);border-radius:2px;transition:left .6s ease}
+.leg{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font-size:.8rem;color:var(--mut)}
+.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;margin-right:.35rem}
+
+.tabla{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{padding:.55rem .6rem;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+td b{font-variant-numeric:tabular-nums}
+.solo-admin{display:none}
+.es-admin th.solo-admin,.es-admin td.solo-admin{display:table-cell}
+.vacio{color:var(--mut);padding:.8rem 0 0;margin:0}
+
+.auth{min-height:100vh;display:grid;grid-template-columns:1fr 1fr}
+.hero{background:var(--ink);color:#fff;padding:3rem;display:flex;flex-direction:column;justify-content:center;gap:1rem}
+.hero h1{font-size:2.4rem;letter-spacing:-.02em;margin:0}
+.hero p{max-width:34ch;opacity:.8;margin:0}
+.hero .pin{background:#fff;left:36%}
+.panel{display:flex;align-items:center;justify-content:center;padding:2rem}
+.box{width:100%;max-width:380px}
+.tabs{display:flex;gap:.5rem;margin-bottom:1rem}
+.tabs button{flex:1;background:#fff;color:var(--ink);border:1px solid var(--line)}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);padding:.9rem}.card{padding:1rem}}
+@media(max-width:760px){.auth{grid-template-columns:1fr}.hero{padding:1.5rem}.hero h1{font-size:1.7rem}.panel{padding:1.25rem}}
+@media(prefers-reduced-motion:reduce){.pin{transition:none}}

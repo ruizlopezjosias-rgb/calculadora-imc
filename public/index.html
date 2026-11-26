@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMC Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">IMC<span>Control</span></div>
+  <div class="who">
+    <span id="quien"></span><span id="rol" class="chip"></span>
+    <button id="salir" class="ghost" type="button">Salir</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2>Calcular IMC</h2>
+    <form id="f">
+      <label for="peso">Peso (kg)</label>
+      <input id="peso" type="number" step="0.1" inputmode="decimal" required>
+      <label for="altura">Estatura (m)</label>
+      <input id="altura" type="number" step="0.01" inputmode="decimal" placeholder="Ej. 1.70" required>
+      <button class="full">Calcular</button>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+    <div class="res" id="res" hidden>
+      <span class="num" id="num"></span><span class="badge" id="cat"></span>
+      <div class="scale"><i class="bajo"></i><i class="normal"></i><i class="sobre"></i><i class="obes"></i><div class="pin" id="pin"></div></div>
+      <div class="leg">
+        <span><i class="dot bajo"></i>Bajo peso</span><span><i class="dot normal"></i>Normal</span>
+        <span><i class="dot sobre"></i>Sobrepeso</span><span><i class="dot obes"></i>Obesidad</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="tHist">Historial</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr>
+          <th>Fecha</th><th class="solo-admin">Usuario</th><th>Peso</th><th>Estatura</th><th>IMC</th><th>Categoría</th><th class="solo-admin"></th>
+        </tr></thead>
+        <tbody id="hist"></tbody>
+      </table>
+    </div>
+    <p class="vacio" id="vacio" hidden>Aún no hay cálculos. Ingresa tu peso y estatura para empezar.</p>
+  </section>
+
+  <section class="card wide" id="adm" hidden>
+    <h2>Usuarios registrados</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Cálculos</th></tr></thead>
+        <tbody id="usrs"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const tk = localStorage.getItem('imc_token');
+if (!tk) location.replace('login.html');
+
+const CLS = { 'Bajo peso': 'bajo', 'Peso normal': 'normal', 'Sobrepeso': 'sobre', 'Obesidad': 'obes' };
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk } });
+  if (r.status === 401) { localStorage.clear(); location.replace('login.html'); throw new Error('Sesión expirada'); }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Error');
+  return d;
+}
+
+function celda(tr, texto, clase) {
+  const td = document.createElement('td');
+  td.textContent = texto;
+  if (clase) td.className = clase;
+  tr.appendChild(td);
+  return td;
+}
+
+function mostrar(r) {
+  $('res').hidden = false;
+  $('num').textContent = r.imc;
+  $('cat').textContent = r.categoria;
+  $('cat').className = 'badge ' + CLS[r.categoria];
+  const pos = (Math.min(Math.max(r.imc, 15), 40) - 15) / 25 * 100;
+  $('pin').style.left = pos + '%';
+}
+
+async function cargar() {
+  const lista = await api('/api/historial');
+  const tb = $('hist');
+  tb.innerHTML = '';
+  $('vacio').hidden = lista.length > 0;
+  lista.forEach(r => {
+    const tr = document.createElement('tr');
+    celda(tr, r.fecha);
+    celda(tr, r.nombre, 'solo-admin');
+    celda(tr, r.peso + ' kg');
+    celda(tr, r.altura + ' m');
+    celda(tr, r.imc).style.fontWeight = '700';
+    celda(tr, r.categoria);
+    const acc = celda(tr, '', 'solo-admin');
+    const b = document.createElement('button');
+    b.className = 'mini'; b.type = 'button'; b.textContent = 'Eliminar';
+    b.onclick = async () => { await api('/api/historial/' + r.id, { method: 'DELETE' }); cargar(); cargarUsuarios(); };
+    acc.appendChild(b);
+    tb.appendChild(tr);
+  });
+}
+
+async function cargarUsuarios() {
+  if (!document.body.classList.contains('es-admin')) return;
+  const lista = await api('/api/usuarios');
+  $('usrs').innerHTML = '';
+  lista.forEach(u => {
+    const tr = document.createElement('tr');
+    [u.usuario, u.nombre, u.rol, u.registros].forEach(v => celda(tr, v));
+    $('usrs').appendChild(tr);
+  });
+}
+
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  $('err').textContent = '';
+  try {
+    const r = await api('/api/imc', { method: 'POST', body: JSON.stringify({ peso: $('peso').value, altura: $('altura').value }) });
+    mostrar(r); cargar(); cargarUsuarios();
+  } catch (x) { $('err').textContent = x.message; }
+};
+
+$('salir').onclick = async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+  localStorage.clear();
+  location.replace('login.html');
+};
+
+(async () => {
+  const yo = await api('/api/yo');
+  const admin = yo.rol === 'administrador';
+  $('quien').textContent = yo.nombre;
+  $('rol').textContent = admin ? 'Administrador' : 'Usuario';
+  if (admin) { document.body.classList.add('es-admin'); $('adm').hidden = false; }
+  $('tHist').textContent = admin ? 'Historial general' : 'Mi historial';
+  cargar(); cargarUsuarios();
+})();
+</script>
+</body>
+</html>

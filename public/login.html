@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iniciar sesión · IMC Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="auth">
+  <section class="hero">
+    <div class="brand">IMC<span>Control</span></div>
+    <h1>Tu índice de masa corporal, en segundos.</h1>
+    <p>Calcula tu IMC, guarda tu historial y consúltalo desde cualquier dispositivo.</p>
+    <div class="scale"><i class="bajo"></i><i class="normal"></i><i class="sobre"></i><i class="obes"></i><div class="pin"></div></div>
+  </section>
+
+  <section class="panel">
+    <div class="box">
+      <div class="tabs">
+        <button type="button" id="tLogin" class="on">Iniciar sesión</button>
+        <button type="button" id="tReg">Crear cuenta</button>
+      </div>
+
+      <form id="login">
+        <label for="lu">Usuario</label>
+        <input id="lu" autocomplete="username" required>
+        <label for="lp">Contraseña</label>
+        <input id="lp" type="password" autocomplete="current-password" required>
+        <button class="full">Entrar</button>
+      </form>
+
+      <form id="reg" hidden>
+        <label for="rn">Nombre</label>
+        <input id="rn" autocomplete="name" required>
+        <label for="ru">Usuario</label>
+        <input id="ru" autocomplete="username" required>
+        <label for="rp">Contraseña (mínimo 6 caracteres)</label>
+        <input id="rp" type="password" autocomplete="new-password" required>
+        <button class="full">Crear cuenta</button>
+      </form>
+      <p class="err" id="err" role="alert"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+if (localStorage.getItem('imc_token')) location.replace('index.html');
+
+function pestaña(login) {
+  $('login').hidden = !login;
+  $('reg').hidden = login;
+  $('tLogin').classList.toggle('on', login);
+  $('tReg').classList.toggle('on', !login);
+  $('err').textContent = '';
+}
+$('tLogin').onclick = () => pestaña(true);
+$('tReg').onclick = () => pestaña(false);
+
+async function enviar(url, cuerpo) {
+  $('err').textContent = '';
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo)
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'No se pudo completar');
+    localStorage.setItem('imc_token', d.token);
+    location.replace('index.html');
+  } catch (e) {
+    $('err').textContent = e.message;
+  }
+}
+
+$('login').onsubmit = e => {
+  e.preventDefault();
+  enviar('/api/login', { usuario: $('lu').value, password: $('lp').value });
+};
+$('reg').onsubmit = e => {
+  e.preventDefault();
+  enviar('/api/registro', { nombre: $('rn').value, usuario: $('ru').value, password: $('rp').value });
+};
+</script>
+</body>
+</html>
