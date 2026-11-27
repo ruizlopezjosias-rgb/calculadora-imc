@@ -20,6 +20,14 @@
   <section class="card">
     <h2>Calcular IMC</h2>
     <form id="f">
+      <label for="genero">Género</label>
+      <select id="genero" required>
+        <option value="">Selecciona</option>
+        <option value="Masculino">Masculino</option>
+        <option value="Femenino">Femenino</option>
+      </select>
+      <label for="edad">Edad (años)</label>
+      <input id="edad" type="number" min="18" max="100" step="1" inputmode="numeric" required>
       <label for="peso">Peso (kg)</label>
       <input id="peso" type="number" step="0.1" inputmode="decimal" required>
       <label for="altura">Estatura (m)</label>
@@ -34,6 +42,10 @@
         <span><i class="dot bajo"></i>Bajo peso</span><span><i class="dot normal"></i>Normal</span>
         <span><i class="dot sobre"></i>Sobrepeso</span><span><i class="dot obes"></i>Obesidad</span>
       </div>
+      <p class="meta" id="meta"></p>
+      <p class="ok" id="msg" hidden></p>
+      <div class="tips" id="tips" hidden><h3 id="tipsT"></h3><ul id="tipsL"></ul></div>
+      <p class="fine" id="grasa"></p>
     </div>
   </section>
 
@@ -42,7 +54,7 @@
     <div class="tabla">
       <table>
         <thead><tr>
-          <th>Fecha</th><th class="solo-admin">Usuario</th><th>Peso</th><th>Estatura</th><th>IMC</th><th>Categoría</th><th class="solo-admin"></th>
+          <th>Fecha</th><th class="solo-admin">Usuario</th><th>Género</th><th>Edad</th><th>Peso</th><th>Estatura</th><th>IMC</th><th>Categoría</th><th class="solo-admin"></th>
         </tr></thead>
         <tbody id="hist"></tbody>
       </table>
@@ -91,6 +103,20 @@ function mostrar(r) {
   $('cat').className = 'badge ' + CLS[r.categoria];
   const pos = (Math.min(Math.max(r.imc, 15), 40) - 15) / 25 * 100;
   $('pin').style.left = pos + '%';
+  $('meta').textContent = r.meta;
+  $('grasa').textContent = 'Grasa corporal estimada: ' + r.grasa + ' % (cálculo aproximado, no sustituye una valoración médica).';
+  $('msg').hidden = !r.mensaje;
+  $('msg').textContent = r.mensaje || '';
+  $('tips').hidden = r.consejos.length === 0;
+  $('tipsT').textContent = r.categoria === 'Bajo peso'
+    ? 'Recomendaciones para alcanzar el peso normal (subir de peso)'
+    : 'Recomendaciones para alcanzar el peso normal (bajar de peso)';
+  $('tipsL').innerHTML = '';
+  r.consejos.forEach(t => {
+    const li = document.createElement('li');
+    li.textContent = t;
+    $('tipsL').appendChild(li);
+  });
 }
 
 async function cargar() {
@@ -102,6 +128,8 @@ async function cargar() {
     const tr = document.createElement('tr');
     celda(tr, r.fecha);
     celda(tr, r.nombre, 'solo-admin');
+    celda(tr, r.genero);
+    celda(tr, r.edad + ' años');
     celda(tr, r.peso + ' kg');
     celda(tr, r.altura + ' m');
     celda(tr, r.imc).style.fontWeight = '700';
@@ -130,7 +158,7 @@ $('f').onsubmit = async e => {
   e.preventDefault();
   $('err').textContent = '';
   try {
-    const r = await api('/api/imc', { method: 'POST', body: JSON.stringify({ peso: $('peso').value, altura: $('altura').value }) });
+    const r = await api('/api/imc', { method: 'POST', body: JSON.stringify({ genero: $('genero').value, edad: $('edad').value, peso: $('peso').value, altura: $('altura').value }) });
     mostrar(r); cargar(); cargarUsuarios();
   } catch (x) { $('err').textContent = x.message; }
 };

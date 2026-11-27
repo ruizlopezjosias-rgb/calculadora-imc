@@ -99,22 +99,79 @@ function clasificar(imc) {
   return 'Obesidad';
 }
 
+const MENSAJES = { 'Peso normal': 'Peso normal, sigue alimentándote sanamente.' };
+
+const CONSEJOS = {
+  'Bajo peso': [
+    'Come 5 veces al día: tres comidas principales y dos colaciones, sin saltarte ninguna.',
+    'Aumenta las porciones poco a poco e incluye alimentos nutritivos: nueces, aguacate, aceite de oliva, lácteos, huevo y legumbres.',
+    'Incluye una fuente de proteína en cada comida: huevo, pollo, pescado, frijoles o lentejas.',
+    'Haz ejercicio de fuerza 2 o 3 veces por semana para ganar masa muscular.',
+    'Duerme de 7 a 9 horas y evita llenarte de refrescos o dulces antes de comer.',
+    'Si bajas de peso sin explicación o no logras subir, consulta a un médico o nutriólogo.'
+  ],
+  'Sobrepeso': [
+    'Reduce refrescos, jugos azucarados, frituras y productos ultraprocesados; toma agua simple.',
+    'Llena la mitad del plato con verduras y elige proteínas magras (pollo, pescado, huevo, legumbres).',
+    'Cuida las porciones y come despacio, sin distracciones.',
+    'Camina o haz actividad moderada al menos 150 minutos por semana, más ejercicio de fuerza 2 días.',
+    'Baja de peso poco a poco (máximo 0.5 a 1 kg por semana), sin dietas extremas.',
+    'Duerme de 7 a 9 horas: dormir poco aumenta el apetito.',
+    'Consulta a un nutriólogo para un plan adaptado a ti.'
+  ],
+  'Obesidad': [
+    'Consulta a un médico o nutriólogo para valorar tu salud y armar un plan personalizado.',
+    'Elimina refrescos, jugos azucarados, frituras y ultraprocesados; toma agua simple.',
+    'Come más verduras, frutas, legumbres y proteínas magras, en porciones moderadas.',
+    'Empieza con caminatas diarias de 20 a 30 minutos y aumenta poco a poco.',
+    'Baja de peso de forma gradual, sin dietas extremas ni pastillas milagro.',
+    'Duerme de 7 a 9 horas y lleva un registro de lo que comes.'
+  ]
+};
+
 app.post('/api/imc', auth, (req, res) => {
-  const p = Number(String((req.body || {}).peso).replace(',', '.'));
-  let a = Number(String((req.body || {}).altura).replace(',', '.'));
+  const b = req.body || {};
+  const p = Number(String(b.peso).replace(',', '.'));
+  let a = Number(String(b.altura).replace(',', '.'));
+  const edad = Number(b.edad);
+  const genero = b.genero;
   if (a > 3) a /= 100; // si escribe 170, lo toma como centímetros
+  if (genero !== 'Masculino' && genero !== 'Femenino') {
+    return res.status(400).json({ error: 'Selecciona el género' });
+  }
+  if (!Number.isInteger(edad) || edad < 18 || edad > 100) {
+    return res.status(400).json({ error: 'Esta calculadora es para personas de 18 a 100 años' });
+  }
   if (!(p >= 1 && p <= 500) || !(a >= 0.5 && a <= 2.5)) {
     return res.status(400).json({ error: 'Revisa el peso (kg) y la estatura (m)' });
   }
   const imc = +(p / (a * a)).toFixed(2);
+  const categoria = clasificar(imc);
+
+  // Rango de peso normal (IMC 18.5 a 24.9) para esa estatura
+  const minN = +(18.5 * a * a).toFixed(1);
+  const maxN = +(24.9 * a * a).toFixed(1);
+  let meta = `Rango de peso normal para tu estatura: ${minN} a ${maxN} kg.`;
+  if (imc < 18.5) meta += ` Te faltan aproximadamente ${(minN - p).toFixed(1)} kg para llegar a él.`;
+  else if (imc >= 25) meta += ` Necesitas bajar aproximadamente ${(p - maxN).toFixed(1)} kg para llegar a él.`;
+
+  // Porcentaje de grasa estimado (fórmula de Deurenberg, adultos): usa edad y sexo
+  const grasa = +(1.2 * imc + 0.23 * edad - 10.8 * (genero === 'Masculino' ? 1 : 0) - 5.4).toFixed(1);
+
   const registro = {
     id: siguienteId++,
     usuario: req.user.usuario,
     nombre: req.user.nombre,
+    genero,
+    edad,
     peso: p,
     altura: a,
     imc,
-    categoria: clasificar(imc),
+    categoria,
+    grasa,
+    meta,
+    mensaje: MENSAJES[categoria] || '',
+    consejos: CONSEJOS[categoria] || [],
     fecha: new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })
   };
   historial.push(registro);
