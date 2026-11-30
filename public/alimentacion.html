@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi Alimentación Inteligente · IMC Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">IMC<span>Control</span></div>
+  <nav class="nav"><a href="index.html">Calculadora IMC</a><a href="alimentacion.html" class="on">Mi Alimentación Inteligente</a></nav>
+  <div class="who">
+    <span id="quien"></span>
+    <button id="salir" class="ghost" type="button">Salir</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="card">
+    <h2>🍽️ Registrar alimento</h2>
+    <p class="nota">La fotografía se envía a un servicio de inteligencia artificial para estimar su contenido nutricional.</p>
+    <form id="f">
+      <label for="comida">Comida</label>
+      <select id="comida"><option>Desayuno</option><option>Comida</option><option>Cena</option></select>
+
+      <label>Fotografía del platillo</label>
+      <div class="fotos">
+        <button type="button" class="sec" id="bSubir">📁 Subir foto</button>
+        <button type="button" class="sec" id="bCam">📷 Tomar foto</button>
+      </div>
+      <input id="archivo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      <input id="camara" type="file" accept="image/*" capture="environment" hidden>
+      <img id="prev" class="prev" alt="Vista previa del platillo" hidden>
+
+      <label for="nombre">Nombre del platillo (opcional)</label>
+      <input id="nombre" maxlength="80">
+      <label for="porcion">Porción aproximada consumida</label>
+      <input id="porcion" maxlength="80" placeholder="Ej. 1 plato, ½ taza, 2 piezas">
+      <label for="ingr">Ingredientes adicionales</label>
+      <input id="ingr" maxlength="200" placeholder="Ej. aceite, queso, salsa">
+      <label for="fecha">Fecha y hora</label>
+      <input id="fecha" type="datetime-local" required>
+      <button class="full" id="bAn">Analizar con IA</button>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>🔎 Análisis nutricional</h2>
+    <p class="vacio" id="resVacio">Sube una fotografía y presiona «Analizar con IA».</p>
+    <div id="res" hidden></div>
+    <div id="guardar" hidden>
+      <label class="chk"><input type="checkbox" id="consent"> Autorizo guardar la fotografía en mi cuenta. Solo yo puedo verla y puedo eliminarla cuando quiera. Si no marcas esta casilla, se guardará el registro sin la foto.</label>
+      <button type="button" class="full" id="bGuardar">Guardar en mi historial</button>
+      <button type="button" class="full sec" id="bCancel" hidden>Cancelar edición</button>
+      <p class="err" id="err2" role="alert"></p>
+    </div>
+  </section>
+
+  <section class="card wide">
+    <h2>📊 Resumen nutricional del día</h2>
+    <div class="dia">
+      <button type="button" class="sec" id="ant" aria-label="Día anterior">‹</button>
+      <input id="dia" type="date">
+      <button type="button" class="sec" id="sig" aria-label="Día siguiente">›</button>
+    </div>
+    <p class="nota" id="objNota"></p>
+    <div class="barras" id="resumen"></div>
+  </section>
+
+  <section class="card wide">
+    <h2>📖 Mi historial nutricional</h2>
+    <p class="nota">Registros del día seleccionado. Los valores son estimaciones aproximadas.</p>
+    <div class="lista" id="lista"></div>
+    <p class="vacio" id="listaVacia" hidden>No hay registros para este día.</p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const tk = localStorage.getItem('imc_token');
+if (!tk) location.replace('login.html');
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk } });
+  if (r.status === 401) { localStorage.clear(); location.replace('login.html'); throw new Error('Sesión expirada'); }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Error');
+  return d;
+}
+
+const NUT = [['kcal', 'Calorías', 'kcal', '🔥'], ['proteinas', 'Proteínas', 'g', '💪'], ['carbohidratos', 'Carbohidratos', 'g', '🌾'],
+  ['grasas', 'Grasas totales', 'g', '🥑'], ['grasasSat', 'Grasas saturadas', 'g', '🧈'], ['fibra', 'Fibra', 'g', '🥦'],
+  ['azucares', 'Azúcares', 'g', '🍬'], ['sodio', 'Sodio', 'mg', '🧂']];
+const ICO = { Desayuno: '🌅', Comida: '🍽️', Cena: '🌙' };
+const num = v => Number(v).toLocaleString('es-MX', { maximumFractionDigits: 1 });
+const ahora = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+let imagen = null, analisis = null, editId = null;
+
+function el(tag, clase, texto) {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+function lista(titulo, ico, items) {
+  if (!items.length) return null;
+  const d = el('div', 'rec'); d.appendChild(el('h4', '', ico + ' ' + titulo));
+  const u = el('ul'); items.forEach(i => u.appendChild(el('li', '', i))); d.appendChild(u);
+  return d;
+}
+
+// Tarjeta nutricional (análisis + evaluación + recomendaciones)
+function tarjeta(an, ev) {
+  const c = el('div');
+  if (!an.identificado) {
+    c.appendChild(el('p', 'aviso', an.mensaje || 'No pude identificar el alimento. Escribe el nombre del platillo o sus ingredientes y vuelve a analizar.'));
+    return c;
+  }
+  const p = el('p', '', 'Alimentos detectados: ' + an.alimentos.map(a => a.nombre + (a.porcion ? ' (' + a.porcion + ')' : '')).join(', ') + '. ');
+  p.appendChild(el('span', 'conf ' + an.confianza, 'Confianza ' + an.confianza));
+  c.appendChild(p);
+  if (an.notas) c.appendChild(el('p', 'fine', an.notas));
+  const g = el('div', 'nutri');
+  NUT.forEach(([k, et, u, ico]) => {
+    const e = ev.find(x => x.k === k) || {};
+    const t = el('div', 'tile');
+    t.append(el('span', 'ti', ico), el('b', '', num(an.nutrientes[k]) + ' ' + u), el('span', 'tl', et), el('span', 'nivel ' + (e.nivel || ''), e.texto || ''));
+    g.appendChild(t);
+  });
+  c.appendChild(g);
+  [['Qué aporta', '🥕', an.aporta], ['Beneficios', '💚', an.beneficios], ['Podrían faltar', '🔍', an.faltantes],
+   ['Ingredientes que podrías agregar', '➕', an.sugeridos], ['Alternativas saludables', '🔄', an.alternativas]]
+    .forEach(([t, i, l]) => { const x = lista(t, i, l); if (x) c.appendChild(x); });
+  c.appendChild(el('p', 'fine', 'Valores aproximados: la foto no permite conocer el peso exacto ni los ingredientes ocultos. Corrige la porción o los ingredientes y vuelve a analizar si hace falta. Una sola comida no define tu alimentación.'));
+  return c;
+}
+
+function mostrar(an, ev) {
+  $('resVacio').hidden = true;
+  $('res').hidden = false;
+  $('res').replaceChildren(tarjeta(an, ev));
+  $('guardar').hidden = !an.identificado;
+}
+
+function prev(src) { $('prev').hidden = !src; if (src) $('prev').src = src; }
+
+function nuevo() {
+  editId = null; imagen = null; analisis = null;
+  $('f').reset(); $('fecha').value = ahora(); prev(null);
+  $('res').hidden = true; $('resVacio').hidden = false; $('guardar').hidden = true;
+  $('consent').checked = false; $('err').textContent = ''; $('err2').textContent = '';
+  $('bGuardar').textContent = 'Guardar en mi historial'; $('bCancel').hidden = true;
+}
+
+function editar(r) {
+  editId = r.id; imagen = null; analisis = r.analisis;
+  $('comida').value = r.comida; $('nombre').value = r.nombre; $('porcion').value = r.porcion;
+  $('ingr').value = r.ingredientes; $('fecha').value = r.fecha;
+  prev(r.foto); mostrar(r.analisis, r.evaluacion);
+  $('bGuardar').textContent = 'Guardar cambios'; $('bCancel').hidden = false;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- Fotografía: se reduce en el navegador antes de enviarla ----------
+function reducir(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const e = Math.min(1, 1024 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * e); c.height = Math.round(im.height * e);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.8));
+    };
+    im.onerror = () => mal(new Error('No se pudo leer la imagen'));
+    im.src = url;
+  });
+}
+
+async function leer(input) {
+  const file = input.files[0];
+  input.value = '';
+  $('err').textContent = '';
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 15 * 1024 * 1024) {
+    $('err').textContent = 'Usa una imagen JPG, PNG o WEBP de hasta 15 MB';
+    return;
+  }
+  try { imagen = await reducir(file); prev(imagen); } catch (x) { $('err').textContent = x.message; }
+}
+$('bSubir').onclick = () => $('archivo').click();
+$('bCam').onclick = () => $('camara').click();
+$('archivo').onchange = () => leer($('archivo'));
+$('camara').onchange = () => leer($('camara'));
+
+// ---------- Analizar y guardar ----------
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  $('err').textContent = '';
+  if (!imagen && !editId) { $('err').textContent = 'Sube o toma una fotografía del platillo'; return; }
+  $('bAn').disabled = true; $('bAn').textContent = 'Analizando…';
+  try {
+    const r = await api('/api/alimentos/analizar', { method: 'POST', body: JSON.stringify({
+      imagen, id: editId, comida: $('comida').value, nombre: $('nombre').value,
+      porcion: $('porcion').value, ingredientes: $('ingr').value }) });
+    analisis = r.analisis;
+    mostrar(r.analisis, r.evaluacion);
+  } catch (x) { $('err').textContent = x.message; }
+  $('bAn').disabled = false; $('bAn').textContent = 'Analizar con IA';
+};
+
+$('bGuardar').onclick = async () => {
+  $('err2').textContent = '';
+  const cuerpo = { comida: $('comida').value, nombre: $('nombre').value, porcion: $('porcion').value,
+    ingredientes: $('ingr').value, fecha: $('fecha').value, analisis, imagen, guardarFoto: $('consent').checked };
+  try {
+    await api(editId ? '/api/alimentos/' + editId : '/api/alimentos', { method: editId ? 'PUT' : 'POST', body: JSON.stringify(cuerpo) });
+    $('dia').value = cuerpo.fecha.slice(0, 10);
+    nuevo();
+    cargar();
+  } catch (x) { $('err2').textContent = x.message; }
+};
+$('bCancel').onclick = nuevo;
+
+// ---------- Resumen del día e historial ----------
+function barras({ totales: t, objetivos: o }) {
+  $('objNota').textContent = o.nota;
+  $('resumen').innerHTML = '';
+  NUT.forEach(([k, et, u, ico]) => {
+    const r = o[k] ? t[k] / o[k] : 0;
+    const limite = ['grasasSat', 'azucares', 'sodio'].includes(k);
+    const nivel = r > 1.1 ? (limite ? 'rojo' : 'amarillo') : 'verde';
+    const f = el('div');
+    f.appendChild(el('div', 'bt', ico + ' ' + et + ': ' + num(t[k]) + ' / ' + num(o[k]) + ' ' + u + (limite ? ' (máx.)' : '')));
+    const pista = el('div', 'pista'), rell = el('div', 'rell ' + nivel);
+    rell.style.width = Math.min(r * 100, 100) + '%';
+    pista.appendChild(rell); f.appendChild(pista);
+    $('resumen').appendChild(f);
+  });
+}
+
+function boton(txt, fn, clase) {
+  const b = el('button', 'mini ' + (clase || 'n'), txt); b.type = 'button'; b.onclick = fn;
+  return b;
+}
+
+function filas(ls) {
+  const c = $('lista');
+  c.innerHTML = '';
+  $('listaVacia').hidden = ls.length > 0;
+  ls.forEach(r => {
+    const a = el('article', 'comida'), f = el('div', 'cfoto');
+    if (r.foto) { const i = el('img'); i.src = r.foto; i.alt = 'Foto de ' + (r.nombre || r.comida); f.appendChild(i); } else f.textContent = ICO[r.comida];
+    const b = el('div', 'cbody'), n = r.analisis.nutrientes;
+    b.appendChild(el('h3', '', ICO[r.comida] + ' ' + r.comida + ' · ' + r.fecha.slice(11)));
+    b.appendChild(el('p', 'cn', r.nombre || (r.analisis.alimentos[0] || {}).nombre || 'Platillo'));
+    b.appendChild(el('p', 'chips', num(n.kcal) + ' kcal · P ' + num(n.proteinas) + ' g · C ' + num(n.carbohidratos) + ' g · G ' + num(n.grasas) + ' g'));
+    const pt = el('p', 'puntos');
+    r.evaluacion.forEach(e => { const s = el('span', 'punto ' + e.nivel); s.title = e.etiqueta + ': ' + e.texto; pt.appendChild(s); });
+    b.appendChild(pt);
+    const det = el('div', 'detalle'); det.hidden = true; det.appendChild(tarjeta(r.analisis, r.evaluacion));
+    const acc = el('div', 'acc');
+    acc.appendChild(boton('Ver análisis', () => { det.hidden = !det.hidden; }));
+    acc.appendChild(boton('Editar', () => editar(r)));
+    if (r.foto) acc.appendChild(boton('Eliminar foto', async () => {
+      if (confirm('¿Eliminar solo la fotografía de este registro?')) { await api('/api/alimentos/' + r.id + '/foto', { method: 'DELETE' }); cargar(); }
+    }, 'n'));
+    acc.appendChild(boton('Eliminar', async () => {
+      if (confirm('¿Eliminar este registro y su fotografía?')) { await api('/api/alimentos/' + r.id, { method: 'DELETE' }); cargar(); }
+    }, ''));
+    b.append(acc, det);
+    a.append(f, b);
+    c.appendChild(a);
+  });
+}
+
+async function cargar() {
+  const dia = $('dia').value;
+  const [rs, ls] = await Promise.all([api('/api/resumen?fecha=' + dia), api('/api/alimentos?fecha=' + dia)]);
+  barras(rs); filas(ls);
+}
+
+function mover(n) {
+  const d = new Date($('dia').value + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  $('dia').value = d.toISOString().slice(0, 10);
+  cargar();
+}
+$('ant').onclick = () => mover(-1);
+$('sig').onclick = () => mover(1);
+$('dia').onchange = cargar;
+
+$('salir').onclick = async () => {
+  try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+  localStorage.clear();
+  location.replace('login.html');
+};
+
+(async () => {
+  const yo = await api('/api/yo');
+  $('quien').textContent = yo.nombre;
+  nuevo();
+  $('dia').value = ahora().slice(0, 10);
+  cargar();
+})();
+</script>
+</body>
+</html>

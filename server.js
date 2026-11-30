@@ -1,11 +1,12 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '7mb' })); // las fotos llegan en base64
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------- Usuarios (en memoria) ----------
@@ -224,6 +225,8 @@ app.post('/api/imc', auth, (req, res) => {
     fecha: new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })
   };
   historial.push(registro);
+  BD.perfiles[req.user.usuario] = { edad, genero, peso: p, altura: a, imc, categoria }; // para objetivos nutricionales
+  guardarBD();
   res.status(201).json(registro);
 });
 
@@ -247,6 +250,255 @@ app.get('/api/usuarios', auth, soloAdmin, (req, res) => {
     rol: u.rol,
     registros: historial.filter(r => r.usuario === u.usuario).length
   })));
+});
+
+// ================= MI ALIMENTACIÓN INTELIGENTE =================
+// Los datos se guardan en la carpeta /data (JSON + fotos). Las fotos solo las ve su dueño.
+const DATA = path.join(__dirname, 'data');
+const FOTOS = path.join(DATA, 'fotos');
+fs.mkdirSync(FOTOS, { recursive: true });
+const ARCH = path.join(DATA, 'nutricion.json');
+let BD = { alimentos: [], perfiles: {}, sig: 1 };
+try { BD = { ...BD, ...JSON.parse(fs.readFileSync(ARCH, 'utf8')) }; } catch (e) { /* primera vez */ }
+const guardarBD = () => fs.writeFileSync(ARCH, JSON.stringify(BD));
+
+const MODELO = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+const COMIDAS = { Desayuno: 0.25, Comida: 0.4, Cena: 0.3 }; // parte aproximada del día
+
+// Objetivos diarios calculados con el perfil del usuario (Mifflin-St Jeor, actividad ligera)
+function objetivos(usuario) {
+  const pf = BD.perfiles[usuario];
+  let kcal = 2000, ref = 70, nota = 'Referencia general: calcula tu IMC para personalizar tus objetivos.';
+  if (pf) {
+    let t = (10 * pf.peso + 6.25 * pf.altura * 100 - 5 * pf.edad + (pf.genero === 'Masculino' ? 5 : -161)) * 1.4;
+    if (pf.edad >= 20) { if (pf.imc < 18.5) t += 300; else if (pf.imc >= 25) t -= 300; }
+    kcal = Math.round(Math.max(t, pf.genero === 'Masculino' ? 1500 : 1200) / 50) * 50;
+    ref = pf.imc >= 25 ? 24.9 * pf.altura * pf.altura : pf.peso;
+    nota = 'Objetivos estimados con tu edad, sexo, peso y estatura (actividad ligera). Son orientativos; un profesional puede ajustarlos.';
+  }
+  return {
+    kcal, proteinas: Math.round(ref), carbohidratos: Math.round(kcal * 0.5 / 4), grasas: Math.round(kcal * 0.3 / 9),
+    grasasSat: Math.round(kcal * 0.1 / 9), fibra: Math.round(14 * kcal / 1000), azucares: Math.round(kcal * 0.1 / 4),
+    sodio: 2000, nota
+  };
+}
+
+// Evaluación por nutriente (verde / amarillo / rojo) respecto a lo que le tocaría a esa comida
+function evaluar(n, comida, o) {
+  const f = COMIDAS[comida] || 0.3;
+  const R = {
+    kcal: ['Calorías', 'kcal', r => r < 0.6 ? ['amarillo', 'bajas para esta comida'] : r <= 1.2 ? ['verde', 'adecuadas'] : r <= 1.5 ? ['amarillo', 'algo elevadas para esta comida'] : ['rojo', 'elevadas para esta comida']],
+    proteinas: ['Proteínas', 'g', r => r < 0.7 ? ['amarillo', 'posiblemente insuficientes'] : ['verde', 'suficientes']],
+    carbohidratos: ['Carbohidratos', 'g', r => r < 0.5 ? ['amarillo', 'bajos para esta comida'] : r <= 1.3 ? ['verde', 'adecuados'] : ['amarillo', 'altos para esta comida']],
+    grasas: ['Grasas totales', 'g', r => r <= 1.3 ? ['verde', 'adecuadas'] : r <= 1.6 ? ['amarillo', 'algo elevadas'] : ['rojo', 'elevadas']],
+    grasasSat: ['Grasas saturadas', 'g', r => r <= 1 ? ['verde', 'dentro de lo recomendado'] : r <= 1.5 ? ['amarillo', 'conviene prestar atención'] : ['rojo', 'elevadas']],
+    fibra: ['Fibra', 'g', r => r >= 0.7 ? ['verde', 'adecuada'] : ['amarillo', 'baja']],
+    azucares: ['Azúcares', 'g', r => r <= 1 ? ['verde', 'moderados'] : r <= 1.5 ? ['amarillo', 'conviene prestar atención'] : ['rojo', 'elevados']],
+    sodio: ['Sodio', 'mg', r => r <= 1 ? ['verde', 'adecuado'] : r <= 1.5 ? ['amarillo', 'conviene prestar atención'] : ['rojo', 'elevado']]
+  };
+  return Object.entries(R).map(([k, [etiqueta, unidad, fn]]) => {
+    const [nivel, texto] = fn(n[k] / (o[k] * f));
+    return { k, etiqueta, valor: n[k], unidad, nivel, texto };
+  });
+}
+
+// Valida y normaliza el análisis (sea de la IA o enviado por el cliente)
+function limpiar(j) {
+  const num = v => { v = Number(v); return Number.isFinite(v) && v >= 0 && v < 100000 ? +v.toFixed(1) : 0; };
+  const lista = v => (Array.isArray(v) ? v : []).slice(0, 8).map(x => String(x).slice(0, 160));
+  const n = j.nutrientes || {};
+  return {
+    identificado: j.identificado !== false,
+    mensaje: String(j.mensaje || '').slice(0, 300),
+    alimentos: (Array.isArray(j.alimentos) ? j.alimentos : []).slice(0, 12).map(a => ({
+      nombre: String(a.nombre || '').slice(0, 80), porcion: String(a.porcion || '').slice(0, 60), gramos: num(a.gramos) })),
+    confianza: ['alta', 'media', 'baja'].includes(j.confianza) ? j.confianza : 'baja',
+    notas: String(j.notas || '').slice(0, 300),
+    nutrientes: { kcal: num(n.kcal), proteinas: num(n.proteinas), carbohidratos: num(n.carbohidratos), grasas: num(n.grasas),
+      grasasSat: num(n.grasasSat), fibra: num(n.fibra), azucares: num(n.azucares), sodio: num(n.sodio) },
+    aporta: lista(j.aporta), beneficios: lista(j.beneficios), faltantes: lista(j.faltantes),
+    sugeridos: lista(j.sugeridos), alternativas: lista(j.alternativas)
+  };
+}
+
+// Imágenes: solo JPG, PNG o WEBP de hasta 4 MB, verificando la firma del archivo
+function leerImagen(dataUrl) {
+  const m = /^data:(image\/(jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  const buf = Buffer.from(m[3], 'base64');
+  if (buf.length < 100 || buf.length > 4 * 1024 * 1024) return null;
+  const ok = (m[2] === 'jpeg' && buf[0] === 0xff && buf[1] === 0xd8) ||
+             (m[2] === 'png' && buf.subarray(0, 4).toString('hex') === '89504e47') ||
+             (m[2] === 'webp' && buf.subarray(0, 4).toString() === 'RIFF');
+  return ok ? { tipo: m[1], ext: m[2] === 'jpeg' ? 'jpg' : m[2], buf, b64: m[3] } : null;
+}
+const rutaFoto = r => path.join(FOTOS, r.id + '.' + r.fotoExt);
+const tipoDe = ext => 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
+function borrarFoto(r) {
+  if (r.fotoExt) { try { fs.unlinkSync(rutaFoto(r)); } catch (e) {} r.fotoExt = null; }
+}
+
+// ---------- Integración con la IA (la clave vive solo en el servidor) ----------
+const SISTEMA = `Eres un asistente de nutrición que analiza fotografías de comidas. Responde ÚNICAMENTE con un objeto JSON válido, sin texto adicional ni bloques de código, con esta forma:
+{"identificado":true,"mensaje":"si identificado es false, qué información adicional necesitas","alimentos":[{"nombre":"","porcion":"","gramos":0}],"confianza":"alta|media|baja","notas":"por qué esa confianza y qué no se puede saber desde la foto","nutrientes":{"kcal":0,"proteinas":0,"carbohidratos":0,"grasas":0,"grasasSat":0,"fibra":0,"azucares":0,"sodio":0},"aporta":[""],"beneficios":[""],"faltantes":[""],"sugeridos":[""],"alternativas":[""]}
+Unidades: kcal; proteinas, carbohidratos, grasas, grasasSat, fibra y azucares en gramos; sodio en miligramos.
+Reglas: identifica solo lo que se ve; estima porciones y nutrientes a partir de los alimentos y porciones detectados, de forma coherente (kcal aproximadamente 4 x proteinas + 4 x carbohidratos + 9 x grasas); son estimaciones porque la foto no permite conocer el peso exacto ni ingredientes ocultos; si la imagen no es comida o no se distingue bien, pon identificado en false y pide más datos; lo que escribió el usuario (nombre, porción, ingredientes) prevalece sobre lo que ves; usa un tono neutro y respetuoso y nunca llames "malo" o "peligroso" a un alimento por sus calorías; las recomendaciones deben ser moderadas, sin dietas extremas, restricciones peligrosas ni diagnósticos; adapta las sugerencias al perfil del usuario si se proporciona; escribe en español.`;
+
+async function analizarConIA(img, texto) {
+  const clave = process.env.ANTHROPIC_API_KEY;
+  if (!clave) {
+    const e = new Error('La IA no está configurada en el servidor (falta ANTHROPIC_API_KEY).');
+    e.estado = 503; throw e;
+  }
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': clave, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({
+      model: MODELO, max_tokens: 1800, system: SISTEMA,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: img.tipo, data: img.b64 } },
+        { type: 'text', text: texto }
+      ] }]
+    }),
+    signal: AbortSignal.timeout(60000)
+  });
+  if (!r.ok) {
+    console.error('Error de la IA:', r.status, (await r.text()).slice(0, 300));
+    const e = new Error('No se pudo analizar la imagen con la IA. Intenta de nuevo.');
+    e.estado = 502; throw e;
+  }
+  const d = await r.json();
+  const t = (d.content || []).map(c => c.text || '').join('');
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i < 0 || j < i) {
+    const e = new Error('La IA no devolvió un resultado válido. Intenta con otra foto.');
+    e.estado = 502; throw e;
+  }
+  return limpiar(JSON.parse(t.slice(i, j + 1)));
+}
+
+// Límite diario por usuario para proteger el uso de la clave
+const usoIA = new Map();
+function dentroDelLimite(usuario) {
+  const k = usuario + new Date().toISOString().slice(0, 10);
+  const n = (usoIA.get(k) || 0) + 1;
+  usoIA.set(k, n);
+  return n <= 20;
+}
+
+app.post('/api/alimentos/analizar', auth, async (req, res) => {
+  const b = req.body || {};
+  const txt = v => String(v || '').trim().slice(0, 200);
+  if (!COMIDAS[b.comida]) return res.status(400).json({ error: 'Elige desayuno, comida o cena' });
+  let img = null;
+  if (b.imagen) {
+    img = leerImagen(b.imagen);
+    if (!img) return res.status(400).json({ error: 'Imagen no válida: usa JPG, PNG o WEBP de hasta 4 MB' });
+  } else if (b.id) {
+    const r = BD.alimentos.find(x => x.id === Number(b.id) && x.usuario === req.user.usuario);
+    if (r && r.fotoExt) { try { img = { tipo: tipoDe(r.fotoExt), b64: fs.readFileSync(rutaFoto(r)).toString('base64') }; } catch (e) {} }
+  }
+  if (!img) return res.status(400).json({ error: 'Sube o toma una fotografía del platillo' });
+  if (!dentroDelLimite(req.user.usuario)) return res.status(429).json({ error: 'Alcanzaste el límite de 20 análisis por día. Intenta mañana.' });
+
+  const o = objetivos(req.user.usuario);
+  const pf = BD.perfiles[req.user.usuario];
+  const texto = `Comida: ${b.comida}.` +
+    (txt(b.nombre) ? ` Nombre indicado por el usuario: "${txt(b.nombre)}".` : '') +
+    (txt(b.porcion) ? ` Porción indicada: "${txt(b.porcion)}".` : '') +
+    (txt(b.ingredientes) ? ` Ingredientes adicionales: "${txt(b.ingredientes)}".` : '') +
+    (pf ? ` Perfil del usuario: ${pf.edad} años, ${pf.genero}, ${pf.peso} kg, ${pf.altura} m, IMC ${pf.imc} (${pf.categoria}); objetivo calórico diario aproximado ${o.kcal} kcal.` : '') +
+    ' Analiza la fotografía y responde solo con el JSON indicado.';
+  try {
+    const analisis = await analizarConIA(img, texto);
+    res.json({ analisis, evaluacion: analisis.identificado ? evaluar(analisis.nutrientes, b.comida, o) : [] });
+  } catch (e) {
+    res.status(e.estado || 502).json({ error: e.estado ? e.message : 'No se pudo interpretar la respuesta de la IA. Intenta de nuevo.' });
+  }
+});
+
+// ---------- Historial nutricional ----------
+function datosRegistro(b) {
+  const txt = (v, n) => String(v || '').trim().slice(0, n);
+  if (!COMIDAS[b.comida] || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(b.fecha || '') || !b.analisis) return null;
+  return { comida: b.comida, nombre: txt(b.nombre, 80), porcion: txt(b.porcion, 80),
+           ingredientes: txt(b.ingredientes, 200), fecha: b.fecha, analisis: limpiar(b.analisis) };
+}
+
+function vista(r, o) {
+  let foto = null;
+  if (r.fotoExt) { try { foto = `data:${tipoDe(r.fotoExt)};base64,` + fs.readFileSync(rutaFoto(r)).toString('base64'); } catch (e) {} }
+  return { id: r.id, comida: r.comida, nombre: r.nombre, porcion: r.porcion, ingredientes: r.ingredientes,
+           fecha: r.fecha, analisis: r.analisis, evaluacion: evaluar(r.analisis.nutrientes, r.comida, o), foto };
+}
+
+const esDia = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+const delDia = (u, dia) => BD.alimentos.filter(r => r.usuario === u && r.fecha.startsWith(dia));
+
+app.get('/api/alimentos', auth, (req, res) => {
+  if (!esDia(req.query.fecha)) return res.status(400).json({ error: 'Fecha no válida' });
+  const o = objetivos(req.user.usuario);
+  res.json(delDia(req.user.usuario, req.query.fecha).sort((a, b) => a.fecha.localeCompare(b.fecha)).map(r => vista(r, o)));
+});
+
+app.get('/api/resumen', auth, (req, res) => {
+  if (!esDia(req.query.fecha)) return res.status(400).json({ error: 'Fecha no válida' });
+  const t = { kcal: 0, proteinas: 0, carbohidratos: 0, grasas: 0, grasasSat: 0, fibra: 0, azucares: 0, sodio: 0 };
+  delDia(req.user.usuario, req.query.fecha).forEach(r => Object.keys(t).forEach(k => { t[k] += r.analisis.nutrientes[k] || 0; }));
+  Object.keys(t).forEach(k => { t[k] = +t[k].toFixed(1); });
+  res.json({ totales: t, objetivos: objetivos(req.user.usuario) });
+});
+
+// La foto solo se guarda si el usuario lo autoriza (guardarFoto: true)
+app.post('/api/alimentos', auth, (req, res) => {
+  const b = req.body || {};
+  const d = datosRegistro(b);
+  if (!d) return res.status(400).json({ error: 'Datos incompletos' });
+  const r = { id: BD.sig++, usuario: req.user.usuario, ...d, fotoExt: null };
+  if (b.guardarFoto === true && b.imagen) {
+    const img = leerImagen(b.imagen);
+    if (!img) return res.status(400).json({ error: 'Imagen no válida' });
+    fs.writeFileSync(path.join(FOTOS, r.id + '.' + img.ext), img.buf);
+    r.fotoExt = img.ext;
+  }
+  BD.alimentos.push(r);
+  guardarBD();
+  res.status(201).json({ id: r.id });
+});
+
+app.put('/api/alimentos/:id', auth, (req, res) => {
+  const r = BD.alimentos.find(x => x.id === Number(req.params.id) && x.usuario === req.user.usuario);
+  if (!r) return res.status(404).json({ error: 'Registro no encontrado' });
+  const b = req.body || {};
+  const d = datosRegistro(b);
+  if (!d) return res.status(400).json({ error: 'Datos incompletos' });
+  if (b.guardarFoto === true && b.imagen) {
+    const img = leerImagen(b.imagen);
+    if (!img) return res.status(400).json({ error: 'Imagen no válida' });
+    borrarFoto(r);
+    fs.writeFileSync(path.join(FOTOS, r.id + '.' + img.ext), img.buf);
+    r.fotoExt = img.ext;
+  }
+  Object.assign(r, d);
+  guardarBD();
+  res.json({ ok: true });
+});
+
+app.delete('/api/alimentos/:id/foto', auth, (req, res) => {
+  const r = BD.alimentos.find(x => x.id === Number(req.params.id) && x.usuario === req.user.usuario);
+  if (!r) return res.status(404).json({ error: 'Registro no encontrado' });
+  borrarFoto(r);
+  guardarBD();
+  res.json({ ok: true });
+});
+
+app.delete('/api/alimentos/:id', auth, (req, res) => {
+  const r = BD.alimentos.find(x => x.id === Number(req.params.id) && x.usuario === req.user.usuario);
+  if (!r) return res.status(404).json({ error: 'Registro no encontrado' });
+  borrarFoto(r);
+  BD.alimentos = BD.alimentos.filter(x => x.id !== r.id);
+  guardarBD();
+  res.json({ ok: true });
 });
 
 app.listen(PORT, () => {
