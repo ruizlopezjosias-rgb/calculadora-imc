@@ -122,3 +122,18 @@ td b{font-variant-numeric:tabular-nums}
 .acc{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
 .mini.n{color:var(--ink)}
 .detalle{margin-top:.8rem;border-top:1px solid var(--line);padding-top:.6rem}
+
+[hidden]{display:none !important}
+.kv{display:grid;gap:.5rem;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin:.6rem 0 1rem}
+.kv div{padding:.5rem .7rem;border:1px solid var(--line);border-radius:8px}
+.kv b{display:block;font-size:1.05rem}.kv span{font-size:.78rem;color:var(--mut)}
+.neutro,.badge.neutro{background:#6b7c8d}
+.cg{fill:var(--acc)}.cb{fill:var(--sobre)}
+.graf{width:100%;height:auto;max-height:260px}
+.graf text{font-size:10px;fill:var(--mut)}
+.leyenda{display:flex;gap:1rem;flex-wrap:wrap;font-size:.85rem;margin:.4rem 0}
+.leyenda i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.35rem;vertical-align:-1px}
+.tabs2{display:flex;gap:.4rem;margin:.4rem 0 .8rem}.tabs2 .on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cmp{width:100%;border-collapse:collapse;margin:.8rem 0}
+.cmp th,.cmp td{padding:.5rem;border-bottom:1px solid var(--line);text-align:left}
+select:disabled,input:disabled{background:#eef2f5}

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actividad física y movilidad · IMC Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">IMC<span>Control</span></div>
+  <nav class="nav" aria-label="Módulos"><a href="index.html">Calculadora IMC</a><a href="actividad.html" class="on" aria-current="page">Actividad física</a></nav>
+  <div class="who"><span id="quien"></span><button id="salir" class="ghost" type="button">Salir</button></div>
+</header>
+
+<main class="wrap">
+  <section class="card" aria-labelledby="t1">
+    <h2 id="t1">🧾 Tus datos y hábitos</h2>
+    <p class="nota">Edad, sexo, peso y estatura se toman de tu último cálculo de IMC (no se piden dos veces). Tus datos de salud solo los ve tu cuenta.</p>
+    <div id="datos"></div>
+    <form id="fPerfil" hidden>
+      <label for="cintura">Circunferencia de cintura en cm (opcional)</label>
+      <input id="cintura" type="number" min="40" max="250" step="0.5" inputmode="decimal">
+      <label for="nivel">Nivel de actividad física habitual</label>
+      <select id="nivel" required></select>
+      <label for="mov">Condición de movilidad</label>
+      <select id="mov" required></select>
+      <label for="obj">Objetivo personal de salud</label>
+      <select id="obj" required></select>
+      <p class="fine">El nivel de actividad y la movilidad son datos independientes: usar silla de ruedas no implica ser sedentario/a. Ninguno de los dos modifica el IMC.</p>
+      <button class="full">Guardar y evaluar</button>
+      <p class="err" id="errP" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="t2" aria-live="polite">
+    <h2 id="t2">🩺 Interpretación personalizada del IMC</h2>
+    <p class="vacio" id="evalVacia">Guarda tus datos para ver tu interpretación.</p>
+    <div id="eval" hidden></div>
+  </section>
+
+  <section class="card" aria-labelledby="t3">
+    <h2 id="t3">🏃 Registrar actividad física</h2>
+    <form id="fAct" hidden>
+      <label for="act">Actividad</label><select id="act"></select>
+      <div id="campos">
+        <label for="inten">Intensidad</label><select id="inten"></select>
+        <label for="dur">Duración</label>
+        <select id="dur">
+          <option value="10">10 minutos</option><option value="15">15 minutos</option><option value="20">20 minutos</option>
+          <option value="30" selected>30 minutos</option><option value="45">45 minutos</option><option value="60">60 minutos</option>
+          <option value="90">90 minutos</option><option value="otra">Duración personalizada</option>
+        </select>
+        <input id="durOtra" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="Minutos (1 a 600)" aria-label="Duración personalizada en minutos" hidden>
+        <label for="frec">Días de ejercicio por semana</label>
+        <select id="frec"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select>
+      </div>
+      <label for="nota">Detalle (opcional, por ejemplo el nombre si elegiste «Otra»)</label>
+      <input id="nota" maxlength="80">
+      <label for="fecha">Fecha y hora</label>
+      <input id="fecha" type="datetime-local" required>
+      <button class="full" id="bAct">Guardar actividad</button>
+      <button type="button" class="full sec" id="bCancel" hidden>Cancelar edición</button>
+      <p class="err" id="errA" role="alert"></p>
+    </form>
+    <p class="vacio" id="actVacia">Primero calcula tu IMC y guarda tus datos.</p>
+    <div id="resAct" role="status"></div>
+  </section>
+
+  <section class="card" aria-labelledby="t4">
+    <h2 id="t4">⚖️ Resumen energético del día</h2>
+    <div class="dia">
+      <button type="button" class="sec" id="ant" aria-label="Día anterior">‹</button>
+      <input id="dia" type="date" aria-label="Día a consultar">
+      <button type="button" class="sec" id="sig" aria-label="Día siguiente">›</button>
+    </div>
+    <p class="vacio" id="resVacio">Guarda tus datos para ver el resumen.</p>
+    <div id="resumen" hidden></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="t10">
+    <h2 id="t10">🔬 ¿Cómo varía tu IMC con el ejercicio?</h2>
+    <p class="nota">El ejercicio y la movilidad no cambian la fórmula del IMC (peso ÷ estatura²): el IMC solo cambia si cambia el peso. Aquí ves un escenario matemático aproximado con tu peso y tu condición de movilidad. No es una predicción médica.</p>
+    <form id="fProy" hidden>
+      <label for="pAct">Actividad</label><select id="pAct"></select>
+      <label for="pInten">Intensidad</label><select id="pInten"></select>
+      <label for="pDur">Duración por sesión</label>
+      <select id="pDur"><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30" selected>30 minutos</option><option value="45">45 minutos</option><option value="60">60 minutos</option><option value="90">90 minutos</option></select>
+      <label for="pFrec">Días por semana</label>
+      <select id="pFrec"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option></select>
+      <label for="pSem">Periodo</label>
+      <select id="pSem"><option value="4">4 semanas</option><option value="8">8 semanas</option><option value="12" selected>12 semanas</option><option value="24">24 semanas</option></select>
+      <button class="full" style="max-width:260px">Calcular escenario</button>
+    </form>
+    <p class="vacio" id="proyVacia">Primero calcula tu IMC y guarda tus datos.</p>
+    <p class="err" id="errY" role="alert"></p>
+    <div id="proy" role="status"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="t5">
+    <h2 id="t5">📖 Historial de actividad física</h2>
+    <p class="nota">Registros del día seleccionado, guardados en tu cuenta. Las calorías son estimaciones.</p>
+    <div class="lista" id="lista"></div>
+    <p class="vacio" id="listaVacia" hidden>No hay actividades registradas este día.</p>
+  </section>
+
+  <section class="card wide" aria-labelledby="t6">
+    <h2 id="t6">📈 Gráficas de seguimiento</h2>
+    <div class="tabs2" role="group" aria-label="Periodo">
+      <button type="button" class="sec on" data-r="dia">Diario</button>
+      <button type="button" class="sec" data-r="semana">Semanal</button>
+      <button type="button" class="sec" data-r="mes">Mensual</button>
+    </div>
+    <h3>Calorías gastadas en ejercicio</h3>
+    <div class="leyenda"><span><i style="background:var(--sobre)"></i>Calorías gastadas (estimación)</span></div>
+    <div id="gKcal"></div>
+    <h3>Evolución del IMC</h3>
+    <div id="gImc"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="t7" id="secRec" hidden>
+    <h2 id="t7">⭐ Actividades recomendadas para ti</h2>
+    <p class="nota" id="notaRec"></p>
+    <div class="platos" id="recom"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="t8">
+    <h2 id="t8">🔢 Simulador de cambios en el IMC</h2>
+    <p class="nota">Escribe un peso hipotético y compara. Es un escenario matemático con tu estatura actual, no una predicción médica.</p>
+    <form id="fSim">
+      <label for="pesoSim">Peso hipotético (kg)</label>
+      <input id="pesoSim" type="number" min="10" max="400" step="0.1" inputmode="decimal" required style="max-width:240px">
+      <button class="full" style="max-width:240px">Comparar</button>
+    </form>
+    <p class="err" id="errS" role="alert"></p>
+    <div id="sim" role="status"></div>
+  </section>
+
+  <section class="card wide" aria-labelledby="t9">
+    <h2 id="t9">📚 Fuentes y avisos</h2>
+    <ul id="fuentes"></ul>
+    <p class="fine">Esta información es educativa y no sustituye la orientación de un profesional de la salud. Los valores de calorías son aproximados: dependen de cada persona.</p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const tk = localStorage.getItem('imc_token');
+if (!tk) location.replace('login.html');
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk } });
+  if (r.status === 401) { localStorage.clear(); location.replace('login.html'); throw new Error('Sesión expirada'); }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Error');
+  return d;
+}
+const num = (v, d = 1) => Number(v).toLocaleString('es-MX', { maximumFractionDigits: d });
+const ahora = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const INT = { ligera: 'Ligera', moderada: 'Moderada', vigorosa: 'Vigorosa' };
+let CFG, DATOS = null, ACTP = null, editId = null, rango = 'dia', REGS = [];
+
+function el(tag, clase, texto) {
+  const e = document.createElement(tag);
+  if (clase) e.className = clase;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+function lista(items) { const u = el('ul'); items.forEach(i => u.appendChild(el('li', '', i))); return u; }
+function opciones(sel, items) { sel.innerHTML = ''; items.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; sel.appendChild(o); }); }
+const claseCat = c => /Obesidad/.test(c) ? 'obes' : c === 'Sobrepeso' ? 'sobre' : c === 'Peso saludable' ? 'normal' : c === 'Bajo peso' ? 'bajo' : 'neutro';
+
+// ---------- Datos y perfil ----------
+async function cargarPerfil() {
+  const r = await api('/api/actividad/perfil');
+  DATOS = r.datos; ACTP = r.act;
+  const d = $('datos'); d.replaceChildren();
+  if (!DATOS) {
+    d.appendChild(el('p', 'aviso', 'Aún no tienes un cálculo de IMC. Calcúlalo primero para usar este módulo.'));
+    const a = el('a', '', 'Ir a la calculadora IMC'); a.href = 'index.html'; d.appendChild(a);
+  } else {
+    const kv = el('div', 'kv');
+    [['Sexo', DATOS.genero], ['Edad', DATOS.edad + ' años'], ['Peso', num(DATOS.peso) + ' kg'], ['Estatura', Math.round(DATOS.altura * 100) + ' cm'], ['IMC', num(DATOS.imc, 2)]]
+      .forEach(([k, v]) => { const x = el('div'); x.append(el('b', '', v), el('span', '', k)); kv.appendChild(x); });
+    d.appendChild(kv);
+    const a = el('a', '', 'Actualizar con un nuevo cálculo de IMC'); a.href = 'index.html'; d.appendChild(a);
+  }
+  $('fPerfil').hidden = !DATOS; $('fAct').hidden = !DATOS; $('actVacia').hidden = !!DATOS; $('fProy').hidden = !DATOS; $('proyVacia').hidden = !!DATOS;
+  if (ACTP) { $('cintura').value = ACTP.cintura || ''; $('nivel').value = ACTP.nivel; $('mov').value = ACTP.movilidad; $('obj').value = ACTP.objetivo; }
+  await Promise.all([cargarEval(), cargarResumen()]);
+}
+
+$('fPerfil').onsubmit = async e => {
+  e.preventDefault(); $('errP').textContent = '';
+  try {
+    await api('/api/actividad/perfil', { method: 'PUT', body: JSON.stringify({ cintura: $('cintura').value, nivel: $('nivel').value, movilidad: $('mov').value, objetivo: $('obj').value }) });
+    await cargarPerfil(); cargarLista(); cargarGraficas();
+  } catch (x) { $('errP').textContent = x.message; }
+};
+
+// ---------- Interpretación y recomendaciones ----------
+function tarjetaEj(p) {
+  const a = el('article', 'plato'), f = el('div', 'foto');
+  f.setAttribute('role', 'img'); f.setAttribute('aria-label', 'Ilustración: ' + p.n);
+  const e = el('span', '', p.ico); f.appendChild(e);
+  const im = el('img'); im.alt = ''; im.loading = 'lazy';
+  im.onload = () => e.remove(); im.onerror = () => im.remove(); im.src = p.foto; f.appendChild(im);
+  const b = el('div', 'pbody');
+  b.append(el('h3', '', p.n), el('span', 'kcal', '≈ ' + p.dur + ' min · ' + INT[p.intensidad]));
+  [['Calorías: ', p.kcal === null ? 'sin datos suficientes para estimarlas con confianza' : '≈ ' + p.kcal + ' kcal'], ['Beneficios: ', p.ben], ['Precauciones: ', p.pre]]
+    .forEach(([t, v]) => { const q = el('p'); q.append(el('b', '', t), v); b.appendChild(q); });
+  a.append(f, b); return a;
+}
+
+async function cargarEval() {
+  if (!DATOS || !ACTP) { $('eval').hidden = true; $('evalVacia').hidden = false; $('secRec').hidden = true; return; }
+  const r = await api('/api/actividad/evaluacion'), c = $('eval'), i = r.interpretacion;
+  c.replaceChildren();
+  const cab = el('p'); cab.append(el('span', 'num', num(r.imc, 2)), el('span', 'badge ' + claseCat(r.categoria), r.categoria)); c.appendChild(cab);
+  c.appendChild(el('p', 'fine', r.nivel + ' · ' + r.movilidad + ' · Objetivo: ' + r.objetivo));
+  const t = el('div', 'tips'); t.append(el('h3', '', i.titulo), el('p', '', i.texto), lista(i.rec)); c.appendChild(t);
+  if (r.adaptadas.length) { const x = el('div', 'rec'); x.append(el('h4', '', '🧑‍🦽 Actividades adaptadas que puedes explorar'), lista(r.adaptadas), el('p', 'fine', 'La actividad depende de tus capacidades individuales y puede requerir orientación profesional.')); c.appendChild(x); }
+  if (r.cintura) c.appendChild(el('p', 'fine', '📏 ' + r.cintura.texto));
+  if (r.energia) {
+    const kv = el('div', 'kv');
+    [[num(r.energia.tmb) + ' kcal', 'Tasa metabólica basal (TMB)'], ['× ' + r.energia.factor, 'Factor de actividad'], [num(r.energia.get) + ' kcal', 'Gasto energético total (GET)']]
+      .forEach(([v, k]) => { const x = el('div'); x.append(el('b', '', v), el('span', '', k)); kv.appendChild(x); });
+    c.append(el('h3', '', 'Necesidades energéticas diarias aproximadas'), kv);
+    c.appendChild(el('p', 'fine', 'El factor de actividad ya incluye tu ejercicio habitual: las calorías del ejercicio que registres no se suman otra vez.'));
+  }
+  r.avisos.forEach(a => c.appendChild(el('p', 'aviso', a)));
+  c.appendChild(el('p', 'fine', r.aviso));
+  $('eval').hidden = false; $('evalVacia').hidden = true;
+  $('secRec').hidden = false; $('recom').replaceChildren(...r.recomendadas.map(tarjetaEj));
+  $('notaRec').textContent = 'Sugerencias generales según tu perfil y condición de movilidad. Las calorías son aproximadas y dependen de cada persona.';
+}
+
+// ---------- Registro de actividad ----------
+function llenarIntensidad() {
+  const a = CFG.actividades.find(x => x.id === $('act').value);
+  $('campos').hidden = a.id === 'ninguna';
+  opciones($('inten'), a.int.map(k => [k, INT[k]]));
+}
+$('act').onchange = llenarIntensidad;
+$('dur').onchange = () => { $('durOtra').hidden = $('dur').value !== 'otra'; if (!$('durOtra').hidden) $('durOtra').focus(); };
+
+function nuevoReg() {
+  editId = null; $('fAct').reset(); $('fecha').value = ahora(); llenarIntensidad();
+  $('durOtra').hidden = true; $('bAct').textContent = 'Guardar actividad'; $('bCancel').hidden = true; $('errA').textContent = '';
+}
+$('bCancel').onclick = () => { nuevoReg(); $('resAct').replaceChildren(); };
+
+$('fAct').onsubmit = async e => {
+  e.preventDefault(); $('errA').textContent = '';
+  const ning = $('act').value === 'ninguna';
+  const minutos = $('dur').value === 'otra' ? $('durOtra').value : $('dur').value;
+  const cuerpo = { actividad: $('act').value, intensidad: $('inten').value, minutos, frecuencia: $('frec').value, nota: $('nota').value, fecha: $('fecha').value };
+  if (!ning && (!Number.isInteger(Number(minutos)) || Number(minutos) < 1 || Number(minutos) > 600)) { $('errA').textContent = 'La duración debe estar entre 1 y 600 minutos'; return; }
+  try {
+    const r = await api(editId ? '/api/actividad/registros/' + editId : '/api/actividad/registros', { method: editId ? 'PUT' : 'POST', body: JSON.stringify(cuerpo) });
+    const c = $('resAct'); c.replaceChildren();
+    const t = el('div', 'tips'); t.appendChild(el('h3', '', r.ico + ' ' + r.nombre));
+    if (r.actividad !== 'ninguna') t.appendChild(el('p', '', r.minutos + ' min · intensidad ' + INT[r.intensidad] + ' · ' + r.frecuencia + ' día(s) por semana'));
+    t.appendChild(el('p', r.kcal === null ? 'aviso' : 'ok', r.kcal === null ? r.aviso : '≈ ' + num(r.kcal, 0) + ' kcal gastadas (estimación)'));
+    t.append(el('p', 'fine', 'Beneficios: ' + r.ben), el('p', 'fine', 'Precauciones: ' + r.pre)); c.appendChild(t);
+    $('dia').value = r.fecha.slice(0, 10); nuevoReg();
+    await Promise.all([cargarLista(), cargarResumen(), cargarGraficas(), cargarEval()]);
+  } catch (x) { $('errA').textContent = x.message; }
+};
+
+function boton(txt, fn, clase) { const b = el('button', 'mini ' + (clase || 'n'), txt); b.type = 'button'; b.onclick = fn; return b; }
+
+async function cargarLista() {
+  REGS = await api('/api/actividad/registros?fecha=' + $('dia').value);
+  const c = $('lista'); c.replaceChildren(); $('listaVacia').hidden = REGS.length > 0;
+  REGS.forEach(r => {
+    const a = el('article', 'comida'), b = el('div', 'cbody');
+    b.appendChild(el('h3', '', r.ico + ' ' + r.nombre + ' · ' + r.fecha.slice(11)));
+    if (r.nota) b.appendChild(el('p', 'cn', r.nota));
+    b.appendChild(el('p', 'chips', r.actividad === 'ninguna' ? 'Día sin actividad registrada' : r.minutos + ' min · ' + INT[r.intensidad] + ' · ' + r.frecuencia + ' día(s)/semana'));
+    b.appendChild(el('p', r.kcal === null ? 'fine' : 'cn', r.kcal === null ? 'Calorías: sin datos suficientes' : '≈ ' + num(r.kcal, 0) + ' kcal'));
+    b.appendChild(el('p', 'fine', 'Peso registrado: ' + num(r.peso) + ' kg · IMC: ' + num(r.imc, 2)));
+    const acc = el('div', 'acc');
+    acc.appendChild(boton('Editar', () => {
+      editId = r.id; $('act').value = r.actividad; llenarIntensidad(); if (r.intensidad !== '-') $('inten').value = r.intensidad;
+      const m = String(r.minutos); const hay = [...$('dur').options].some(o => o.value === m);
+      $('dur').value = hay ? m : 'otra'; $('durOtra').hidden = hay; $('durOtra').value = hay ? '' : m;
+      $('frec').value = r.frecuencia || 3; $('nota').value = r.nota; $('fecha').value = r.fecha;
+      $('bAct').textContent = 'Guardar cambios'; $('bCancel').hidden = false; $('fAct').scrollIntoView({ behavior: 'smooth' }); $('act').focus();
+    }));
+    acc.appendChild(boton('Eliminar', async () => {
+      if (!confirm('¿Eliminar este registro de actividad?')) return;
+      await api('/api/actividad/registros/' + r.id, { method: 'DELETE' });
+      await Promise.all([cargarLista(), cargarResumen(), cargarGraficas(), cargarEval()]);
+    }, ''));
+    b.appendChild(acc); a.appendChild(b); c.appendChild(a);
+  });
+  dibujarDia();
+}
+
+// ---------- Resumen del día ----------
+async function cargarResumen() {
+  if (!DATOS || !ACTP) { $('resumen').hidden = true; $('resVacio').hidden = false; return; }
+  const r = await api('/api/actividad/resumen?fecha=' + $('dia').value), c = $('resumen');
+  c.replaceChildren(); $('resVacio').hidden = true; c.hidden = false;
+  const kv = el('div', 'kv');
+  [[r.energia ? num(r.energia.tmb) + ' kcal' : 'No disponible', 'Tasa metabólica basal (TMB)'],
+   [r.energia ? num(r.energia.get) + ' kcal' : 'No disponible', 'Gasto energético total (GET)'],
+   [num(r.ejercicio.kcal, 0) + ' kcal', '🏃 Gastadas en ejercicio este día'], [r.ejercicio.minutos + ' min', 'Minutos de actividad este día'],
+   [r.semana.dias + ' día(s)', 'Días activos (últimos 7 días)'], [num(r.semana.kcal, 0) + ' kcal', 'Gastadas en 7 días']]
+    .forEach(([v, k]) => { const x = el('div'); x.append(el('b', '', v), el('span', '', k)); kv.appendChild(x); });
+  c.appendChild(kv);
+  const f = el('div'), mm = r.semana.minModVig;
+  f.appendChild(el('div', 'bt', '🎯 Actividad moderada o vigorosa: ' + mm + ' de 150 minutos semanales (referencia de la OMS)'));
+  const pista = el('div', 'pista'), rell = el('div', 'rell ' + (mm >= 150 ? 'verde' : 'amarillo'));
+  rell.style.width = Math.min(mm / 150 * 100, 100) + '%'; pista.appendChild(rell); f.appendChild(pista); c.appendChild(f);
+  c.appendChild(lista(r.recomendaciones));
+  r.avisos.forEach(a => c.appendChild(el('p', 'fine', a)));
+}
+
+function mover(n) { const d = new Date($('dia').value + 'T12:00:00'); d.setDate(d.getDate() + n); $('dia').value = d.toISOString().slice(0, 10); todoDia(); }
+const todoDia = () => Promise.all([cargarLista(), cargarResumen(), cargarGraficas()]);
+$('ant').onclick = () => mover(-1); $('sig').onclick = () => mover(1); $('dia').onchange = todoDia;
+
+// ---------- Gráficas (SVG) ----------
+const lbl = f => f.slice(8) + '/' + f.slice(5, 7);
+function dibujarBarras(dias, aria) {
+  const W = 600, H = 220, m = { l: 38, r: 8, t: 10, b: 28 }, max = Math.max(1, ...dias.map(d => d.gastadas));
+  const bw = (W - m.l - m.r) / dias.length, y = v => H - m.b - (v / max) * (H - m.b - m.t);
+  let s = `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${aria}">`;
+  [0, 0.5, 1].forEach(k => { s += `<text x="${m.l - 4}" y="${y(max * k) + 3}" text-anchor="end">${Math.round(max * k)}</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(max * k)}" y2="${y(max * k)}" stroke="#dbe3ea"/>`; });
+  dias.forEach((d, i) => {
+    const w = Math.max(3, bw * 0.6), x = m.l + i * bw + (bw - w) / 2;
+    s += `<rect class="cb" x="${x}" y="${y(d.gastadas)}" width="${w}" height="${H - m.b - y(d.gastadas)}"><title>${d.f}: ${d.gastadas} kcal gastadas, ${d.minutos} min</title></rect>`;
+    if (dias.length <= 7 || i % 5 === 0) s += `<text x="${m.l + i * bw + bw / 2}" y="${H - 10}" text-anchor="middle">${lbl(d.f)}</text>`;
+  });
+  return s + '</svg>';
+}
+function dibujarImc(serie) {
+  if (!serie.length) return '<p class="vacio">Aún no hay cálculos de IMC para graficar.</p>';
+  const W = 600, H = 200, m = { l: 38, r: 12, t: 12, b: 20 };
+  const min = Math.min(...serie.map(p => p.imc)) - 1, max = Math.max(...serie.map(p => p.imc)) + 1;
+  const x = i => serie.length === 1 ? W / 2 : m.l + i * (W - m.l - m.r) / (serie.length - 1), y = v => H - m.b - (v - min) / (max - min) * (H - m.b - m.t);
+  let s = `<svg class="graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución del IMC en tus últimos ${serie.length} cálculos, de ${serie[0].imc} a ${serie[serie.length - 1].imc}">`;
+  [min, (min + max) / 2, max].forEach(v => { s += `<text x="${m.l - 4}" y="${y(v) + 3}" text-anchor="end">${v.toFixed(1)}</text><line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#dbe3ea"/>`; });
+  s += `<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${serie.map((p, i) => x(i) + ',' + y(p.imc)).join(' ')}"/>`;
+  serie.forEach((p, i) => { s += `<circle cx="${x(i)}" cy="${y(p.imc)}" r="3.5" fill="var(--ink)"><title>${p.f}: IMC ${p.imc}</title></circle>`; });
+  return s + `<text x="${m.l}" y="${H - 4}">Cálculo 1</text><text x="${W - m.r}" y="${H - 4}" text-anchor="end">Cálculo ${serie.length}</text></svg>`;
+}
+function dibujarDia() {
+  if (rango !== 'dia') return;
+  if (!REGS.length) { $('gKcal').innerHTML = '<p class="vacio">No hay actividades registradas este día.</p>'; return; }
+  const mx = Math.max(1, ...REGS.map(r => r.kcal || 0));
+  const c = $('gKcal'); c.replaceChildren();
+  REGS.forEach(r => {
+    const f = el('div'); f.appendChild(el('div', 'bt', r.ico + ' ' + r.nombre + ': ' + (r.kcal === null ? 'sin datos para estimar' : '≈ ' + num(r.kcal, 0) + ' kcal')));
+    const p = el('div', 'pista'), b = el('div', 'rell verde'); b.style.width = (r.kcal ? r.kcal / mx * 100 : 0) + '%'; p.appendChild(b); f.appendChild(p); c.appendChild(f);
+  });
+}
+async function cargarGraficas() {
+  const g = await api('/api/actividad/graficas?rango=' + (rango === 'mes' ? 'mes' : 'semana') + '&fecha=' + $('dia').value);
+  $('gImc').innerHTML = dibujarImc(g.imc);
+  if (rango === 'dia') dibujarDia();
+  else $('gKcal').innerHTML = dibujarBarras(g.dias, 'Calorías gastadas en ejercicio por día, ' + (rango === 'mes' ? 'últimos 30 días' : 'últimos 7 días'));
+}
+document.querySelectorAll('.tabs2 button').forEach(b => b.onclick = () => {
+  rango = b.dataset.r; document.querySelectorAll('.tabs2 button').forEach(x => x.classList.toggle('on', x === b)); cargarGraficas();
+});
+
+// ---------- ¿Cómo varía el IMC con el ejercicio? ----------
+function llenarProy() {
+  const a = CFG.actividades.find(x => x.id === $('pAct').value);
+  opciones($('pInten'), a.int.map(k => [k, INT[k]]));
+  if (a.int.includes('moderada')) $('pInten').value = 'moderada';
+}
+$('pAct').onchange = llenarProy;
+$('fProy').onsubmit = async e => {
+  e.preventDefault(); $('errY').textContent = '';
+  try {
+    const r = await api('/api/actividad/proyeccion', { method: 'POST', body: JSON.stringify({ actividad: $('pAct').value, intensidad: $('pInten').value, minutos: $('pDur').value, frecuencia: $('pFrec').value, semanas: $('pSem').value }) });
+    const c = $('proy'); c.replaceChildren();
+    const t = el('div', 'tips');
+    t.appendChild(el('h3', '', r.ico + ' ' + r.actividad + ' · ' + r.minutos + ' min · ' + INT[r.intensidad] + ' · ' + r.frecuencia + ' día(s)/semana'));
+    if (r.sinDatos) { t.appendChild(el('p', 'aviso', r.mensaje)); c.appendChild(t); return; }
+    t.appendChild(el('p', '', '≈ ' + num(r.porSesion, 0) + ' kcal por sesión · ≈ ' + num(r.semanal, 0) + ' kcal por semana'));
+    const tb = el('table', 'cmp'), h = el('tr');
+    ['Semana', 'Peso', 'IMC', 'Categoría'].forEach(x => h.appendChild(el('th', '', x))); tb.appendChild(h);
+    r.puntos.forEach(p => { const f = el('tr'); [p.semana === 0 ? 'Hoy' : p.semana, num(p.peso) + ' kg', num(p.imc, 2), p.categoria].forEach(x => f.appendChild(el('td', '', x))); tb.appendChild(f); });
+    t.appendChild(tb);
+    const ult = r.puntos[r.puntos.length - 1];
+    t.appendChild(el('p', 'ok', 'IMC actual ' + num(r.imcActual, 2) + ' → ' + num(ult.imc, 2) + ' en ' + r.semanas + ' semanas (' + (r.difImc > 0 ? '+' : '') + num(r.difImc, 2) + ' puntos; ' + (r.difPeso > 0 ? '+' : '') + num(r.difPeso) + ' kg), solo como escenario teórico.'));
+    r.avisos.forEach(a => t.appendChild(el('p', 'aviso', a)));
+    t.appendChild(el('h4', '', 'Supuestos'));
+    t.appendChild(lista(r.supuestos));
+    t.appendChild(el('p', 'fine', r.aviso));
+    c.appendChild(t);
+  } catch (x) { $('errY').textContent = x.message; }
+};
+
+// ---------- Simulador ----------
+$('fSim').onsubmit = async e => {
+  e.preventDefault(); $('errS').textContent = '';
+  try {
+    const r = await api('/api/actividad/simular', { method: 'POST', body: JSON.stringify({ peso: $('pesoSim').value }) });
+    const c = $('sim'); c.replaceChildren();
+    const t = el('table', 'cmp'), h = el('tr');
+    ['', 'Peso', 'IMC', 'Categoría'].forEach(x => h.appendChild(el('th', '', x))); t.appendChild(h);
+    [['Actual', r.pesoActual, r.imcActual, r.categoriaActual], ['Hipotético', r.pesoSim, r.imcSim, r.categoriaSim]].forEach(([a, p, i, k]) => {
+      const f = el('tr'); [a, num(p) + ' kg', num(i, 2), k].forEach(x => f.appendChild(el('td', '', x))); t.appendChild(f);
+    });
+    c.appendChild(t);
+    c.appendChild(el('p', 'ok', 'Diferencia: ' + (r.difPeso > 0 ? '+' : '') + num(r.difPeso) + ' kg y ' + (r.difImc > 0 ? '+' : '') + num(r.difImc, 2) + ' puntos de IMC'));
+    c.appendChild(el('p', 'fine', r.aviso));
+  } catch (x) { $('errS').textContent = x.message; }
+};
+
+$('salir').onclick = async () => { try { await api('/api/logout', { method: 'POST' }); } catch (e) {} localStorage.clear(); location.replace('login.html'); };
+
+(async () => {
+  const yo = await api('/api/yo'); $('quien').textContent = yo.nombre;
+  CFG = await api('/api/actividad/config');
+  opciones($('nivel'), CFG.niveles.map(n => [n.k, n.n + ' — ' + n.d]));
+  opciones($('mov'), CFG.movilidad.map(n => [n.k, n.n]));
+  opciones($('obj'), CFG.objetivos.map(n => [n.k, n.n]));
+  opciones($('act'), CFG.actividades.map(a => [a.id, a.ico + ' ' + a.n]));
+  opciones($('pAct'), CFG.actividades.filter(a => a.id !== 'ninguna').map(a => [a.id, a.ico + ' ' + a.n])); $('pAct').value = 'caminar'; llenarProy();
+  CFG.fuentes.forEach(f => $('fuentes').appendChild(el('li', '', f)));
+  $('dia').value = ahora().slice(0, 10); nuevoReg();
+  await cargarPerfil(); await Promise.all([cargarLista(), cargarGraficas()]);
+})();
+</script>
+</body>
+</html>
